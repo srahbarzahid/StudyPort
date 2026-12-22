@@ -1,4 +1,7 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
 
 
 # ---------- Chat ----------
@@ -8,3 +11,22 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     answer: str
+
+# ---------- Quiz attempts ----------
+Difficulty = Literal["easy", "medium", "hard"]
+
+
+class QuizAttemptCreate(BaseModel):
+    topic: str = Field(min_length=1, max_length=100)
+    difficulty: Difficulty
+    score: int = Field(ge=0)
+    total: int = Field(ge=1, le=50)
+
+
+class QuizAttempt(BaseModel):
+    id: int
+    topic: str
+    difficulty: Difficulty
+    score: int
+    total: int
+    percentage: float    

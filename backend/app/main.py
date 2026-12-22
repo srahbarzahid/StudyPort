@@ -3,11 +3,12 @@ from typing import Annotated
 from fastapi import Depends, FastAPI
 
 from app.config import Settings, get_settings
-from app.routers import chat
+from app.routers import chat, quiz
 
 app = FastAPI(title="Studyport", version="0.1.0")
 
 app.include_router(chat.router)
+app.include_router(quiz.router)
 
 
 @app.get("/health")
