@@ -1,0 +1,15 @@
+from typing import Annotated
+
+from fastapi import Depends, FastAPI
+
+from app.config import Settings, get_settings
+from app.routers import chat
+
+app = FastAPI(title="Studyport", version="0.1.0")
+
+app.include_router(chat.router)
+
+
+@app.get("/health")
+def health(settings: Annotated[Settings, Depends(get_settings)]):
+    return {"status": "ok", "app": settings.app_name}
