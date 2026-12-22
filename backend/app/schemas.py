@@ -30,3 +30,10 @@ class QuizAttempt(BaseModel):
     score: int
     total: int
     percentage: float    
+
+
+# ---------- Documents ----------
+class DocumentUploadResponse(BaseModel):
+    filename: str
+    size_bytes: int
+    status: str
