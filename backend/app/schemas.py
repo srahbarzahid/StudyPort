@@ -1,6 +1,7 @@
+from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 # ---------- Chat ----------
@@ -24,12 +25,15 @@ class QuizAttemptCreate(BaseModel):
 
 
 class QuizAttempt(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     topic: str
     difficulty: Difficulty
     score: int
     total: int
     percentage: float
+    created_at: datetime
 
 
 # ---------- Documents ----------

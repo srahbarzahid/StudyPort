@@ -1,17 +1,8 @@
-import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.routers import quiz
 
 client = TestClient(app)
-
-
-# ---------- Fixture: start every test with empty quiz storage ----------
-@pytest.fixture(autouse=True)
-def reset_quiz_storage():
-    quiz._attempts.clear()
-    quiz._next_id = 1
 
 
 def make_attempt(topic="Python", difficulty="easy", score=3, total=4):
