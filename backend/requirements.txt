@@ -1,3 +1,7 @@
 fastapi[standard]
 pydantic-settings
 pytest
+ruff
+sqlalchemy
+alembic
+psycopg[binary]
