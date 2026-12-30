@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -6,6 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     app_name: str = "Studyport"
     max_upload_mb: int = 10
+    upload_dir: Path = Path("data/uploads")
     database_url: str
     test_database_url: str = ""
 

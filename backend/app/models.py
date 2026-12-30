@@ -57,6 +57,10 @@ class DocumentDB(Base):
         order_by="DocumentChunkDB.chunk_index",
     )
 
+    @property
+    def chunk_count(self) -> int:
+        return len(self.chunks)
+
 
 class DocumentChunkDB(Base):
     __tablename__ = "document_chunks"

@@ -9,7 +9,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 from app import models  # noqa: F401  (registers the tables on Base)
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.database import Base, get_db
 from app.main import app
 
@@ -59,6 +59,15 @@ def clean_tables():
     table_names = ", ".join(t.name for t in Base.metadata.sorted_tables)
     with test_engine.begin() as conn:
         conn.execute(text(f"TRUNCATE {table_names} RESTART IDENTITY CASCADE"))
+
+
+@pytest.fixture(autouse=True)
+def test_settings(tmp_path) -> Iterator[Settings]:
+    """Every test gets its own empty upload folder, never the real data/ folder."""
+    test_settings = settings.model_copy(update={"upload_dir": tmp_path / "uploads"})
+    app.dependency_overrides[get_settings] = lambda: test_settings
+    yield test_settings
+    app.dependency_overrides.pop(get_settings, None)
 
 
 # ---------- Shared fixtures (usable in every test file) ----------
