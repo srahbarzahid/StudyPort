@@ -1,0 +1,58 @@
+import pytest
+from sqlalchemy import select
+
+from app.models import UserDB
+from app.security import verify_password
+
+
+def test_register_success_hides_password(register_user):
+    response = register_user()
+    assert response.status_code == 201
+    data = response.json()
+    assert data["id"] == 1
+    assert data["email"] == "sam@example.com"
+    assert "password" not in data
+    assert "hashed_password" not in data
+
+
+def test_register_stores_hashed_password(register_user, db_session):
+    register_user(password="secret123")
+
+    user = db_session.scalar(select(UserDB).where(UserDB.email == "sam@example.com"))
+    assert user is not None
+    assert user.hashed_password != "secret123"  # never plain text
+    assert user.hashed_password.startswith("$argon2id$")
+    assert verify_password("secret123", user.hashed_password)
+
+
+def test_register_stores_lowercase_email(register_user):
+    response = register_user(email="Sam@Example.com")
+    assert response.status_code == 201
+    assert response.json()["email"] == "sam@example.com"
+
+
+def test_register_duplicate_email_rejected(register_user):
+    register_user()
+    response = register_user()
+    assert response.status_code == 409
+
+
+def test_register_email_is_case_insensitive(register_user):
+    register_user(email="sam@example.com")
+    response = register_user(email="SAM@Example.com")
+    assert response.status_code == 409
+
+
+@pytest.mark.parametrize(
+    ("email", "password"),
+    [
+        ("not-an-email", "secret123"),
+        ("sam@", "secret123"),
+        ("sam@example.com", "short"),
+        ("sam@example.com", "x" * 129),
+    ],
+    ids=["no-at-sign", "no-domain", "password-too-short", "password-too-long"],
+)
+def test_register_invalid_input_rejected(register_user, email, password):
+    response = register_user(email=email, password=password)
+    assert response.status_code == 422

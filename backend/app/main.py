@@ -3,10 +3,11 @@ from typing import Annotated
 from fastapi import Depends, FastAPI
 
 from app.config import Settings, get_settings
-from app.routers import chat, documents, quiz
+from app.routers import auth, chat, documents, quiz
 
 app = FastAPI(title="Studyport", version="0.1.0")
 
+app.include_router(auth.router)
 app.include_router(chat.router)
 app.include_router(quiz.router)
 app.include_router(documents.router)

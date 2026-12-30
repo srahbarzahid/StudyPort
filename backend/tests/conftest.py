@@ -1,7 +1,11 @@
+from collections.abc import Callable, Iterator
+
 import pytest
+from fastapi.testclient import TestClient
+from httpx import Response
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 
 from app import models  # noqa: F401  (registers the tables on Base)
 from app.config import get_settings
@@ -38,6 +42,7 @@ def override_get_db():
 app.dependency_overrides[get_db] = override_get_db
 
 
+# ---------- Database setup ----------
 @pytest.fixture(scope="session", autouse=True)
 def create_test_tables():
     """Once per test run: build fresh tables, remove them at the end."""
@@ -53,3 +58,36 @@ def clean_tables():
     table_names = ", ".join(t.name for t in Base.metadata.sorted_tables)
     with test_engine.begin() as conn:
         conn.execute(text(f"TRUNCATE {table_names} RESTART IDENTITY CASCADE"))
+
+
+# ---------- Shared fixtures (usable in every test file) ----------
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    """An HTTP client for the app."""
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def db_session() -> Iterator[Session]:
+    """A session on the test database, to check what was really stored."""
+    db = TestingSessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+@pytest.fixture
+def register_user(client: TestClient) -> Callable[..., Response]:
+    """Factory: call register_user() to create a valid user.
+    Override only what a test cares about, e.g. register_user(password="short")."""
+
+    def _register(
+        email: str = "sam@example.com", password: str = "secret123"
+    ) -> Response:
+        return client.post(
+            "/auth/register", json={"email": email, "password": password}
+        )
+
+    return _register
