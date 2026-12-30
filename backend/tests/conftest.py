@@ -106,8 +106,20 @@ def login_user(client: TestClient) -> Callable[..., Response]:
 
 
 @pytest.fixture
-def auth_headers(register_user, login_user) -> dict[str, str]:
-    """Register + log in the default user, return headers with their token."""
-    register_user()
-    token = login_user().json()["access_token"]
-    return {"Authorization": f"Bearer {token}"}
+def auth_headers_for(register_user, login_user) -> Callable[..., dict[str, str]]:
+    """Factory: register + log in any user, return headers with their token."""
+
+    def _headers(
+        email: str = "sam@example.com", password: str = "secret123"
+    ) -> dict[str, str]:
+        register_user(email=email, password=password)
+        token = login_user(email=email, password=password).json()["access_token"]
+        return {"Authorization": f"Bearer {token}"}
+
+    return _headers
+
+
+@pytest.fixture
+def auth_headers(auth_headers_for) -> dict[str, str]:
+    """Headers for the default user (sam)."""
+    return auth_headers_for()
