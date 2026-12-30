@@ -5,3 +5,4 @@ ruff
 sqlalchemy
 alembic
 psycopg[binary]
+pwdlib[argon2]

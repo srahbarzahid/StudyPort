@@ -1,17 +1,13 @@
-from typing import Annotated, TypeAlias
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
 
-from app.database import get_db
+from app.deps import DbSession
 from app.models import QuizAttemptDB
 from app.schemas import QuizAttempt, QuizAttemptCreate
 
 router = APIRouter(prefix="/quiz", tags=["quiz"])
-
-# Shortcut type: "a database session, provided by get_db"
-DbSession: TypeAlias = Annotated[Session, Depends(get_db)]
 
 
 @router.post(
