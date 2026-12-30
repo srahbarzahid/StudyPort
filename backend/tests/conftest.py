@@ -103,3 +103,11 @@ def login_user(client: TestClient) -> Callable[..., Response]:
         )
 
     return _login
+
+
+@pytest.fixture
+def auth_headers(register_user, login_user) -> dict[str, str]:
+    """Register + log in the default user, return headers with their token."""
+    register_user()
+    token = login_user().json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}

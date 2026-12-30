@@ -5,7 +5,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.deps import DbSession
+from app.deps import CurrentUser, DbSession
 from app.models import UserDB
 from app.schemas import Token, UserCreate, UserOut
 from app.security import create_access_token, hash_password, verify_password
@@ -58,3 +58,9 @@ def login(
         )
 
     return Token(access_token=create_access_token(user.id))
+
+
+@router.get("/me", response_model=UserOut)
+def read_me(current_user: CurrentUser) -> UserDB:
+    """Who am I? Returns the logged-in user."""
+    return current_user

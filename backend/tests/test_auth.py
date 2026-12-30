@@ -1,8 +1,12 @@
+from datetime import UTC, datetime, timedelta
+
+import jwt
 import pytest
 from sqlalchemy import select
 
+from app.config import get_settings
 from app.models import UserDB
-from app.security import decode_access_token, verify_password
+from app.security import create_access_token, decode_access_token, verify_password
 
 
 def test_register_success_hides_password(register_user):
@@ -90,3 +94,42 @@ def test_login_unknown_email_gives_same_error_as_wrong_password(
 
     assert unknown_email.status_code == 401
     assert unknown_email.json() == wrong_password.json()
+
+
+# ---------- Current user (/auth/me) ----------
+def test_me_returns_logged_in_user(client, auth_headers):
+    response = client.get("/auth/me", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["email"] == "sam@example.com"
+    assert "hashed_password" not in data
+
+
+def test_me_without_token_rejected(client):
+    response = client.get("/auth/me")
+    assert response.status_code == 401
+
+
+def test_me_with_fake_token_rejected(client):
+    response = client.get("/auth/me", headers={"Authorization": "Bearer not.a.token"})
+    assert response.status_code == 401
+
+
+def test_me_with_expired_token_rejected(client, register_user):
+    user_id = register_user().json()["id"]
+    settings = get_settings()
+    expired_token = jwt.encode(
+        {"sub": str(user_id), "exp": datetime.now(UTC) - timedelta(minutes=1)},
+        settings.secret_key,
+        algorithm=settings.jwt_algorithm,
+    )
+    response = client.get(
+        "/auth/me", headers={"Authorization": f"Bearer {expired_token}"}
+    )
+    assert response.status_code == 401
+
+
+def test_me_with_token_for_missing_user_rejected(client):
+    token = create_access_token(999)  # correctly signed, but no user 999
+    response = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 401

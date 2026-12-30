@@ -1,9 +1,42 @@
 from typing import Annotated, TypeAlias
 
-from fastapi import Depends
+from fastapi import Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.models import UserDB
+from app.security import decode_access_token
 
 # "A database session, provided by get_db"
 DbSession: TypeAlias = Annotated[Session, Depends(get_db)]
+
+# Reads "Authorization: Bearer <token>" from the request.
+# tokenUrl tells /docs where to log in (this makes the Authorize button work).
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+
+
+def get_current_user(
+    token: Annotated[str, Depends(oauth2_scheme)],
+    db: DbSession,
+) -> UserDB:
+    """Turn the token into the logged-in user, or answer 401."""
+    credentials_error = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+    user_id = decode_access_token(token)
+    if user_id is None:
+        raise credentials_error  # fake, changed or expired token
+
+    user = db.get(UserDB, user_id)
+    if user is None:
+        raise credentials_error  # valid token, but the user no longer exists
+
+    return user
+
+
+# "The logged-in user": add this to any endpoint to protect it
+CurrentUser: TypeAlias = Annotated[UserDB, Depends(get_current_user)]
