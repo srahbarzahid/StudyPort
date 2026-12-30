@@ -40,6 +40,8 @@ class QuizAttempt(BaseModel):
 class DocumentUploadResponse(BaseModel):
     filename: str
     size_bytes: int
+    page_count: int
+    chunk_count: int
     status: str
 
 

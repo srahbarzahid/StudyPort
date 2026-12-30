@@ -4,6 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
 
 from app.config import Settings, get_settings
 from app.schemas import DocumentUploadResponse
+from app.services.chunking import chunk_text
+from app.services.pdf import PdfError, extract_pages
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -34,16 +36,35 @@ async def upload_document(
             detail=f"File too large (max {settings.max_upload_mb} MB)",
         )
 
-    # 4. Check the real content: does it start like a PDF?
+    # 4. Quick check: does it start like a PDF?
     if not content.startswith(PDF_SIGNATURE):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="File is not a valid PDF",
         )
 
-    # M4 will save the file and split it into chunks here
+    # 5. Real check: can we actually read its pages?
+    try:
+        pages = extract_pages(content)
+    except PdfError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from None
+
+    # 6. Split every page into chunks
+    chunk_count = sum(len(chunk_text(page.text)) for page in pages)
+    if chunk_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No text found in this PDF (it may be a scanned image)",
+        )
+
+    # Part 4 will save the file and its chunks here
     return DocumentUploadResponse(
         filename=file.filename or "unknown.pdf",
         size_bytes=len(content),
-        status="validated",
+        page_count=len(pages),
+        chunk_count=chunk_count,
+        status="processed",
     )

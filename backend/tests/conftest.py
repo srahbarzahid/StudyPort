@@ -2,6 +2,7 @@ from collections.abc import Callable, Iterator
 
 import pytest
 from fastapi.testclient import TestClient
+from fpdf import FPDF
 from httpx import Response
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
@@ -123,3 +124,18 @@ def auth_headers_for(register_user, login_user) -> Callable[..., dict[str, str]]
 def auth_headers(auth_headers_for) -> dict[str, str]:
     """Headers for the default user (sam)."""
     return auth_headers_for()
+
+
+@pytest.fixture
+def make_pdf() -> Callable[..., bytes]:
+    """Factory: make_pdf(["page 1 text", "page 2 text"]) returns real PDF bytes."""
+
+    def _make(pages: list[str] | None = None) -> bytes:
+        pdf = FPDF()
+        pdf.set_font("Helvetica", size=12)
+        for page_text in pages if pages is not None else ["Hello from page one"]:
+            pdf.add_page()
+            pdf.multi_cell(w=0, text=page_text)
+        return bytes(pdf.output())
+
+    return _make
