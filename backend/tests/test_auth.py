@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models import UserDB
-from app.security import verify_password
+from app.security import decode_access_token, verify_password
 
 
 def test_register_success_hides_password(register_user):
@@ -56,3 +56,37 @@ def test_register_email_is_case_insensitive(register_user):
 def test_register_invalid_input_rejected(register_user, email, password):
     response = register_user(email=email, password=password)
     assert response.status_code == 422
+
+
+# ---------- Login ----------
+def test_login_success_returns_valid_token(register_user, login_user):
+    user_id = register_user().json()["id"]
+
+    response = login_user()
+    assert response.status_code == 200
+    data = response.json()
+    assert data["token_type"] == "bearer"
+    assert decode_access_token(data["access_token"]) == user_id
+
+
+def test_login_email_is_case_insensitive(register_user, login_user):
+    register_user(email="sam@example.com")
+    response = login_user(email="SAM@Example.com")
+    assert response.status_code == 200
+
+
+def test_login_wrong_password_rejected(register_user, login_user):
+    register_user()
+    response = login_user(password="wrong-password")
+    assert response.status_code == 401
+
+
+def test_login_unknown_email_gives_same_error_as_wrong_password(
+    register_user, login_user
+):
+    register_user()
+    wrong_password = login_user(password="wrong-password")
+    unknown_email = login_user(email="nobody@example.com")
+
+    assert unknown_email.status_code == 401
+    assert unknown_email.json() == wrong_password.json()

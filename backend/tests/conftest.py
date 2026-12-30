@@ -91,3 +91,15 @@ def register_user(client: TestClient) -> Callable[..., Response]:
         )
 
     return _register
+
+
+@pytest.fixture
+def login_user(client: TestClient) -> Callable[..., Response]:
+    """Factory: call login_user() to log in as the default test user."""
+
+    def _login(email: str = "sam@example.com", password: str = "secret123") -> Response:
+        return client.post(
+            "/auth/login", data={"username": email, "password": password}
+        )
+
+    return _login
