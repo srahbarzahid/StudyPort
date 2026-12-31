@@ -22,6 +22,7 @@ def make_document(user: UserDB, chunk_texts: list[str]) -> DocumentDB:
         stored_name=f"{len(chunk_texts)}-chunks.pdf",
         size_bytes=1234,
         page_count=1,
+        chunk_count=len(chunk_texts),
         chunks=[
             DocumentChunkDB(chunk_index=i, page_number=1, content=text)
             for i, text in enumerate(chunk_texts)

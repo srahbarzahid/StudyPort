@@ -1,10 +1,11 @@
 from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 
 import pytest
 from fastapi.testclient import TestClient
 from fpdf import FPDF
 from httpx import Response
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -148,3 +149,24 @@ def make_pdf() -> Callable[..., bytes]:
         return bytes(pdf.output())
 
     return _make
+
+
+@pytest.fixture
+def count_queries() -> Callable[[], AbstractContextManager[list[str]]]:
+    """Use `with count_queries() as queries:` to collect every SQL statement
+    the test database runs inside the block."""
+
+    @contextmanager
+    def _count() -> Iterator[list[str]]:
+        queries: list[str] = []
+
+        def record(conn, cursor, statement, *args) -> None:
+            queries.append(statement)
+
+        event.listen(test_engine, "before_cursor_execute", record)
+        try:
+            yield queries
+        finally:
+            event.remove(test_engine, "before_cursor_execute", record)
+
+    return _count

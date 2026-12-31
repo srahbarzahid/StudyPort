@@ -1,16 +1,20 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.deps import CurrentUser, DbSession
-from app.models import DocumentDB
-from app.schemas import DocumentOut
+from app.models import DocumentChunkDB, DocumentDB, UserDB
+from app.schemas import ChunkOut, DocumentOut
 from app.services.documents import build_chunks, display_name
 from app.services.pdf import PdfError, extract_pages
-from app.services.storage import new_stored_name, save_file
+from app.services.storage import delete_file, new_stored_name, save_file
 
 router = APIRouter(prefix="/documents", tags=["documents"])
+
+SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 # Every real PDF file starts with these 4 bytes
 PDF_SIGNATURE = b"%PDF"
@@ -32,12 +36,28 @@ def read_limited(file: UploadFile, max_bytes: int) -> bytes:
     return bytes(data)
 
 
+def get_own_document(db: Session, user: UserDB, document_id: int) -> DocumentDB:
+    """Load a document that belongs to this user, or answer 404."""
+    document = db.scalar(
+        select(DocumentDB).where(
+            DocumentDB.id == document_id,
+            DocumentDB.user_id == user.id,
+        )
+    )
+    if document is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Document not found",
+        )
+    return document
+
+
 @router.post("", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
 def upload_document(
     file: UploadFile,
     db: DbSession,
     user: CurrentUser,
-    settings: Annotated[Settings, Depends(get_settings)],
+    settings: SettingsDep,
 ) -> DocumentDB:
     # 1. Check the type the browser claims
     if file.content_type != "application/pdf":
@@ -83,6 +103,7 @@ def upload_document(
         stored_name=stored_name,
         size_bytes=len(content),
         page_count=len(pages),
+        chunk_count=len(chunks),
         chunks=chunks,
     )
     try:
@@ -95,3 +116,60 @@ def upload_document(
 
     db.refresh(document)
     return document
+
+
+@router.get("", response_model=list[DocumentOut])
+def list_documents(
+    db: DbSession,
+    user: CurrentUser,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> list[DocumentDB]:
+    stmt = (
+        select(DocumentDB)
+        .where(DocumentDB.user_id == user.id)
+        .order_by(DocumentDB.id.desc())
+        .limit(limit)
+    )
+    return list(db.scalars(stmt))
+
+
+@router.get("/{document_id}", response_model=DocumentOut)
+def get_document(document_id: int, db: DbSession, user: CurrentUser) -> DocumentDB:
+    return get_own_document(db, user, document_id)
+
+
+@router.get("/{document_id}/chunks", response_model=list[ChunkOut])
+def list_chunks(
+    document_id: int,
+    db: DbSession,
+    user: CurrentUser,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> list[DocumentChunkDB]:
+    document = get_own_document(db, user, document_id)  # 404 if not yours
+    stmt = (
+        select(DocumentChunkDB)
+        .where(DocumentChunkDB.document_id == document.id)
+        .order_by(DocumentChunkDB.chunk_index)
+        .offset(offset)
+        .limit(limit)
+    )
+    return list(db.scalars(stmt))
+
+
+@router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_document(
+    document_id: int,
+    db: DbSession,
+    user: CurrentUser,
+    settings: SettingsDep,
+) -> None:
+    document = get_own_document(db, user, document_id)
+    stored_name = document.stored_name
+
+    # Database first: if this fails, the file is still there and nothing is lost
+    db.delete(document)  # the chunks go too (ON DELETE CASCADE)
+    db.commit()
+
+    # Then the file on disk
+    delete_file(settings.upload_dir, user.id, stored_name)

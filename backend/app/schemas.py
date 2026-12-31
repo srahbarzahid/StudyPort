@@ -48,6 +48,14 @@ class DocumentOut(BaseModel):
     created_at: datetime
 
 
+class ChunkOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    chunk_index: int
+    page_number: int
+    content: str
+
+
 # ---------- Users ----------
 class UserCreate(BaseModel):
     email: EmailStr

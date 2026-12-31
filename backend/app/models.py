@@ -45,6 +45,7 @@ class DocumentDB(Base):
     stored_name: Mapped[str] = mapped_column(String(64), unique=True)  # name on disk
     size_bytes: Mapped[int]
     page_count: Mapped[int]
+    chunk_count: Mapped[int]
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -56,10 +57,6 @@ class DocumentDB(Base):
         passive_deletes=True,
         order_by="DocumentChunkDB.chunk_index",
     )
-
-    @property
-    def chunk_count(self) -> int:
-        return len(self.chunks)
 
 
 class DocumentChunkDB(Base):
