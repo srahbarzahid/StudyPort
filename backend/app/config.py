@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     groq_model: str = "openai/gpt-oss-120b"
     llm_max_tokens: int = 1024
     llm_timeout_seconds: float = 30.0
+    chat_daily_limit: int = 30  # questions per user per day (UTC)
 
     model_config = SettingsConfigDict(env_file=".env")
 

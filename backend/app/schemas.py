@@ -11,6 +11,7 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     answer: str
+    questions_left_today: int
 
 
 # ---------- Quiz attempts ----------
