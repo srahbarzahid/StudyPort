@@ -1,11 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, HTTPException, Query, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.config import Settings, get_settings
-from app.deps import CurrentUser, DbSession
+from app.deps import CurrentUser, DbSession, SettingsDep
 from app.models import DocumentChunkDB, DocumentDB, UserDB
 from app.schemas import ChunkOut, DocumentOut
 from app.services.documents import build_chunks, display_name
@@ -13,8 +12,6 @@ from app.services.pdf import PdfError, extract_pages
 from app.services.storage import delete_file, new_stored_name, save_file
 
 router = APIRouter(prefix="/documents", tags=["documents"])
-
-SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 # Every real PDF file starts with these 4 bytes
 PDF_SIGNATURE = b"%PDF"

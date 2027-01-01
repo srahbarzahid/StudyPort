@@ -4,12 +4,16 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
+from app.config import Settings, get_settings
 from app.database import get_db
 from app.models import UserDB
 from app.security import decode_access_token
 
 # "A database session, provided by get_db"
 DbSession: TypeAlias = Annotated[Session, Depends(get_db)]
+
+# "The app settings, provided by get_settings"
+SettingsDep: TypeAlias = Annotated[Settings, Depends(get_settings)]
 
 # Reads "Authorization: Bearer <token>" from the request.
 # tokenUrl tells /docs where to log in (this makes the Authorize button work).
