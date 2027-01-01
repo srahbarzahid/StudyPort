@@ -10,3 +10,5 @@ pyjwt
 pypdf
 fpdf2
 groq
+chromadb
+tokenizers<1  # chromadb 1.5.9 breaks with tokenizers 1.0
