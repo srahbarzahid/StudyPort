@@ -8,7 +8,13 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from app.services.llm import SYSTEM_PROMPT, LLMClient, LLMError, create_llm_client
+from app.services.llm import (
+    SYSTEM_PROMPT,
+    LLMBusyError,
+    LLMClient,
+    LLMError,
+    create_llm_client,
+)
 
 GROQ_REQUEST = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
 
@@ -67,7 +73,7 @@ def test_rate_limit_becomes_busy_message():
         response=httpx.Response(429, request=GROQ_REQUEST),
         body=None,
     )
-    with pytest.raises(LLMError, match="busy"):
+    with pytest.raises(LLMBusyError, match="busy"):
         make_llm(FakeCompletions(error=error)).ask("Hi")
 
 
@@ -85,8 +91,9 @@ def test_rate_limit_becomes_busy_message():
     ids=["no-connection", "timeout", "bad-key"],
 )
 def test_other_groq_errors_become_not_available(error):
-    with pytest.raises(LLMError, match="not available"):
+    with pytest.raises(LLMError, match="not available") as excinfo:
         make_llm(FakeCompletions(error=error)).ask("Hi")
+    assert not isinstance(excinfo.value, LLMBusyError)
 
 
 # ---------- Building the real client ----------

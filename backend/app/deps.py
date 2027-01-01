@@ -1,3 +1,4 @@
+from functools import lru_cache
 from typing import Annotated, TypeAlias
 
 from fastapi import Depends, HTTPException, status
@@ -8,6 +9,7 @@ from app.config import Settings, get_settings
 from app.database import get_db
 from app.models import UserDB
 from app.security import decode_access_token
+from app.services.llm import LLMClient, create_llm_client
 
 # "A database session, provided by get_db"
 DbSession: TypeAlias = Annotated[Session, Depends(get_db)]
@@ -44,3 +46,13 @@ def get_current_user(
 
 # "The logged-in user": add this to any endpoint to protect it
 CurrentUser: TypeAlias = Annotated[UserDB, Depends(get_current_user)]
+
+
+@lru_cache
+def get_llm() -> LLMClient:
+    """The AI client. Built once on first use, then shared by every request."""
+    return create_llm_client(get_settings())
+
+
+# "The AI client": add this to any endpoint that needs the AI
+LLMDep: TypeAlias = Annotated[LLMClient, Depends(get_llm)]

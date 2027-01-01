@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app import models  # noqa: F401  (registers the tables on Base)
 from app.config import Settings, get_settings
 from app.database import Base, get_db
+from app.deps import get_llm
 from app.main import app
 
 settings = get_settings()
@@ -170,3 +171,28 @@ def count_queries() -> Callable[[], AbstractContextManager[list[str]]]:
             event.remove(test_engine, "before_cursor_execute", record)
 
     return _count
+
+
+class FakeLLM:
+    """Stands in for the real AI in tests: no internet, no cost, no surprises.
+    Set .answer to choose the reply, or .error to make it fail."""
+
+    def __init__(self) -> None:
+        self.answer = "This is a fake AI answer."
+        self.error: Exception | None = None
+        self.questions: list[str] = []
+
+    def ask(self, question: str, system_prompt: str | None = None) -> str:
+        self.questions.append(question)
+        if self.error is not None:
+            raise self.error
+        return self.answer
+
+
+@pytest.fixture(autouse=True)
+def fake_llm() -> Iterator[FakeLLM]:
+    """Every test uses the fake AI, so no test can ever call Groq by accident."""
+    fake = FakeLLM()
+    app.dependency_overrides[get_llm] = lambda: fake
+    yield fake
+    app.dependency_overrides.pop(get_llm, None)

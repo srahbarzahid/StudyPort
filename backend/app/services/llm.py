@@ -19,6 +19,10 @@ class LLMError(Exception):
     """The AI could not give an answer. The message is safe to show to users."""
 
 
+class LLMBusyError(LLMError):
+    """The AI is overloaded or our free quota is used up: try again later."""
+
+
 class LLMClient:
     def __init__(self, client: Groq, model: str, max_tokens: int) -> None:
         self._client = client
@@ -37,7 +41,7 @@ class LLMClient:
                 max_completion_tokens=self._max_tokens,
             )
         except groq.RateLimitError:
-            raise LLMError(
+            raise LLMBusyError(
                 "The AI is busy right now. Please try again in a minute."
             ) from None
         except groq.APIError as exc:

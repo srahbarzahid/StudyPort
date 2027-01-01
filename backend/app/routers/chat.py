@@ -1,11 +1,14 @@
 from fastapi import APIRouter
 
+from app.deps import CurrentUser, LLMDep
 from app.schemas import ChatRequest, ChatResponse
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
 
 @router.post("", response_model=ChatResponse)
-def chat(body: ChatRequest) -> ChatResponse:
-    # M5 will replace this with a real AI answer
-    return ChatResponse(answer=f"You asked: {body.question}")
+def chat(body: ChatRequest, user: CurrentUser, llm: LLMDep) -> ChatResponse:
+    # user: only logged-in users can spend our AI quota.
+    # A plain "def", because llm.ask() waits for Groq (FastAPI runs it in a thread).
+    answer = llm.ask(body.question)
+    return ChatResponse(answer=answer)
