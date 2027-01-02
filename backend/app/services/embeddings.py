@@ -6,13 +6,13 @@ free, private (your PDFs never leave the machine) and no API key needed.
 """
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable
 from functools import lru_cache
 
 from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 
 Vector = list[float]
-EmbedFunction = Callable[[list[str]], Sequence[Sequence[float]]]
+EmbedFunction = Callable[[list[str]], Iterable[Iterable[float]]]
 
 
 class Embedder:

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.deps import CurrentUser, DbSession, SettingsDep, VectorStoreDep
 from app.models import DocumentChunkDB, DocumentDB, UserDB
-from app.schemas import ChunkOut, DocumentOut
+from app.schemas import ChunkOut, DocumentOut, SearchResultOut
 from app.services.documents import build_chunks, display_name
 from app.services.pdf import PdfError, extract_pages
 from app.services.storage import delete_file, new_stored_name, save_file
@@ -135,6 +135,48 @@ def list_documents(
         .limit(limit)
     )
     return list(db.scalars(stmt))
+
+
+# Declared before "/{document_id}": FastAPI tries routes in order, and
+# "/documents/search" must not be read as a document with the id "search".
+@router.get("/search", response_model=list[SearchResultOut])
+def search_documents(
+    q: Annotated[str, Query(min_length=1, max_length=500)],
+    db: DbSession,
+    user: CurrentUser,
+    vector_store: VectorStoreDep,
+    document_id: int | None = None,
+    limit: Annotated[int, Query(ge=1, le=20)] = 5,
+) -> list[SearchResultOut]:
+    """Find the parts of your PDFs closest in meaning to q, best first."""
+    if document_id is not None:
+        get_own_document(db, user, document_id)  # 404 if not yours
+
+    hits = vector_store.search(user.id, q, document_id=document_id, limit=limit)
+    if not hits:
+        return []
+
+    # PostgreSQL is the source of truth: only keep documents that still exist
+    rows = db.execute(
+        select(DocumentDB.id, DocumentDB.filename).where(
+            DocumentDB.id.in_({hit.document_id for hit in hits}),
+            DocumentDB.user_id == user.id,
+        )
+    )
+    filenames = {doc_id: filename for doc_id, filename in rows}
+
+    return [
+        SearchResultOut(
+            document_id=hit.document_id,
+            filename=filenames[hit.document_id],
+            page_number=hit.page_number,
+            chunk_index=hit.chunk_index,
+            content=hit.content,
+            score=hit.score,
+        )
+        for hit in hits
+        if hit.document_id in filenames
+    ]
 
 
 @router.get("/{document_id}", response_model=DocumentOut)

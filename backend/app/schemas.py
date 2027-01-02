@@ -57,6 +57,15 @@ class ChunkOut(BaseModel):
     content: str
 
 
+class SearchResultOut(BaseModel):
+    document_id: int
+    filename: str
+    page_number: int
+    chunk_index: int
+    content: str
+    score: float  # 1 = same meaning, 0 = unrelated
+
+
 # ---------- Users ----------
 class UserCreate(BaseModel):
     email: EmailStr

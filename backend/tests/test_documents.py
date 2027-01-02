@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.models import DocumentChunkDB, DocumentDB
@@ -184,6 +184,99 @@ def test_list_uses_same_number_of_queries_for_many_documents(
     assert len(five_documents) == len(one_document)  # no N+1 queries
 
 
+# ---------- Searching by meaning ----------
+def search(client, headers, **params):
+    return client.get("/documents/search", params=params, headers=headers)
+
+
+def test_search_finds_the_closest_chunk_with_page_and_filename(
+    client, auth_headers, upload
+):
+    document_id = upload().json()["id"]
+
+    response = search(client, auth_headers, q="DNA stores genetic information.")
+    assert response.status_code == 200  # not read as document id "search"
+    best = response.json()[0]
+    assert best["document_id"] == document_id
+    assert best["filename"] == "notes.pdf"
+    assert best["page_number"] == 2
+    assert "DNA" in best["content"]
+    assert best["score"] == pytest.approx(1.0)
+
+
+def test_search_results_are_best_first_and_limited(client, auth_headers, upload):
+    upload()
+
+    results = search(client, auth_headers, q="Cells", limit=2).json()
+    scores = [result["score"] for result in results]
+    assert scores == sorted(scores, reverse=True)
+
+    assert len(search(client, auth_headers, q="Cells", limit=1).json()) == 1
+
+
+def test_search_with_no_documents_finds_nothing(client, auth_headers):
+    assert search(client, auth_headers, q="Cells").json() == []
+
+
+def test_search_only_looks_in_your_own_documents(
+    client, auth_headers, auth_headers_for, upload, make_pdf
+):
+    upload(filename="sams.pdf")
+    ana = auth_headers_for(email="ana@example.com", password="secret456")
+    upload(
+        content=make_pdf(["Rivers flow to the sea."]), filename="anas.pdf", headers=ana
+    )
+
+    # Ana searches for the exact words in Sam's PDF
+    results = search(client, ana, q="DNA stores genetic information.").json()
+    assert {result["filename"] for result in results} == {"anas.pdf"}
+
+
+def test_search_in_one_document(client, auth_headers, upload):
+    first_id = upload(filename="first.pdf").json()["id"]
+    upload(filename="second.pdf")
+
+    results = search(client, auth_headers, q="Cells", document_id=first_id).json()
+    assert results
+    assert {result["document_id"] for result in results} == {first_id}
+
+
+def test_search_in_someone_elses_document_returns_404(
+    client, auth_headers, auth_headers_for, upload
+):
+    sam_document_id = upload().json()["id"]
+    ana = auth_headers_for(email="ana@example.com", password="secret456")
+
+    response = search(client, ana, q="Cells", document_id=sam_document_id)
+    assert response.status_code == 404
+
+
+def test_search_skips_vectors_whose_document_is_gone(
+    client, auth_headers, upload, db_session
+):
+    upload()
+    # Remove the rows but not the vectors, like a crash halfway through a delete
+    db_session.execute(delete(DocumentDB))
+    db_session.commit()
+
+    assert search(client, auth_headers, q="Cells").json() == []
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {},
+        {"q": ""},
+        {"q": "x" * 501},
+        {"q": "Cells", "limit": 0},
+        {"q": "Cells", "limit": 21},
+    ],
+    ids=["no-question", "empty", "too-long", "limit-0", "limit-21"],
+)
+def test_search_rejects_bad_input(client, auth_headers, params):
+    assert search(client, auth_headers, **params).status_code == 422
+
+
 # ---------- Viewing ----------
 def test_get_own_document(client, auth_headers, upload):
     document_id = upload().json()["id"]
@@ -252,6 +345,7 @@ def test_delete_missing_document_returns_404(client, auth_headers):
         ("GET", "/documents"),
         ("GET", "/documents/1"),
         ("GET", "/documents/1/chunks"),
+        ("GET", "/documents/search?q=cells"),
         ("DELETE", "/documents/1"),
     ],
 )
