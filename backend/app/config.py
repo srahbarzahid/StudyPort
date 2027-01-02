@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     app_name: str = "Studyport"
     max_upload_mb: int = 10
     upload_dir: Path = Path("data/uploads")
+    chroma_dir: Path = Path("data/chroma")  # the vector store (ChromaDB)
     database_url: str
     test_database_url: str = ""
 

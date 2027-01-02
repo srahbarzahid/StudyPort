@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Query, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.deps import CurrentUser, DbSession, SettingsDep
+from app.deps import CurrentUser, DbSession, SettingsDep, VectorStoreDep
 from app.models import DocumentChunkDB, DocumentDB, UserDB
 from app.schemas import ChunkOut, DocumentOut
 from app.services.documents import build_chunks, display_name
@@ -55,6 +55,7 @@ def upload_document(
     db: DbSession,
     user: CurrentUser,
     settings: SettingsDep,
+    vector_store: VectorStoreDep,
 ) -> DocumentDB:
     # 1. Check the type the browser claims
     if file.content_type != "application/pdf":
@@ -90,7 +91,7 @@ def upload_document(
             detail="No text found in this PDF (it may be a scanned image)",
         )
 
-    # 6. Save the file under a random name, then the database rows
+    # 6. Save the file under a random name
     stored_name = new_stored_name()
     path = save_file(settings.upload_dir, user.id, stored_name, content)
 
@@ -103,12 +104,18 @@ def upload_document(
         chunk_count=len(chunks),
         chunks=chunks,
     )
+    document_id = None
     try:
         db.add(document)  # also adds every chunk (relationship cascade)
+        db.flush()  # sends the INSERTs so document.id exists, without committing
+        document_id = document.id
+        vector_store.add_chunks(user.id, document_id, chunks)
         db.commit()
     except Exception:
         db.rollback()
         path.unlink(missing_ok=True)  # don't leave a file without a database row
+        if document_id is not None:
+            vector_store.delete_document(document_id)  # nor vectors without one
         raise
 
     db.refresh(document)
@@ -160,6 +167,7 @@ def delete_document(
     db: DbSession,
     user: CurrentUser,
     settings: SettingsDep,
+    vector_store: VectorStoreDep,
 ) -> None:
     document = get_own_document(db, user, document_id)
     stored_name = document.stored_name
@@ -170,3 +178,4 @@ def delete_document(
 
     # Then the file on disk
     delete_file(settings.upload_dir, user.id, stored_name)
+    vector_store.delete_document(document_id)

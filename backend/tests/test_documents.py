@@ -113,7 +113,9 @@ def test_too_large_file_rejected(upload, test_settings):
     assert stored_files(test_settings) == []
 
 
-def test_file_removed_if_database_save_fails(upload, test_settings, monkeypatch):
+def test_file_and_vectors_removed_if_database_save_fails(
+    upload, test_settings, vector_store, monkeypatch
+):
     def broken_commit(self):
         raise RuntimeError("database is down")
 
@@ -121,6 +123,31 @@ def test_file_removed_if_database_save_fails(upload, test_settings, monkeypatch)
 
     with pytest.raises(RuntimeError):
         upload()
+    assert stored_files(test_settings) == []
+    assert vector_store.collection.count() == 0
+
+
+# ---------- Search vectors (ChromaDB) ----------
+def test_upload_stores_a_vector_for_every_chunk(upload, vector_store):
+    data = upload().json()
+
+    assert vector_store.count(data["id"]) == data["chunk_count"] == 2
+    stored = vector_store.collection.get(where={"document_id": data["id"]})
+    assert sorted(m["page_number"] for m in stored["metadatas"]) == [1, 2]
+    assert {m["user_id"] for m in stored["metadatas"]} == {1}
+
+
+def test_nothing_saved_if_storing_vectors_fails(
+    upload, test_settings, db_session, vector_store, monkeypatch
+):
+    def broken_add_chunks(*args, **kwargs):
+        raise RuntimeError("vector store is down")
+
+    monkeypatch.setattr(vector_store, "add_chunks", broken_add_chunks)
+
+    with pytest.raises(RuntimeError):
+        upload()
+    assert document_count(db_session) == 0
     assert stored_files(test_settings) == []
 
 
@@ -195,8 +222,8 @@ def test_chunks_pagination(client, auth_headers, upload, make_pdf):
 
 
 # ---------- Deleting ----------
-def test_delete_removes_document_chunks_and_file(
-    client, auth_headers, upload, test_settings, db_session
+def test_delete_removes_document_chunks_file_and_vectors(
+    client, auth_headers, upload, test_settings, db_session, vector_store
 ):
     document_id = upload().json()["id"]
     assert len(stored_files(test_settings)) == 1
@@ -209,6 +236,7 @@ def test_delete_removes_document_chunks_and_file(
     assert document_count(db_session) == 0
     assert chunk_count(db_session) == 0
     assert stored_files(test_settings) == []
+    assert vector_store.count(document_id) == 0
 
 
 def test_delete_missing_document_returns_404(client, auth_headers):
@@ -249,7 +277,7 @@ def test_users_only_list_their_own_documents(
 
 
 def test_user_cannot_see_or_delete_others_document(
-    client, auth_headers, auth_headers_for, upload, test_settings
+    client, auth_headers, auth_headers_for, upload, test_settings, vector_store
 ):
     sam_document_id = upload().json()["id"]
     ana = auth_headers_for(email="ana@example.com", password="secret456")
@@ -265,3 +293,4 @@ def test_user_cannot_see_or_delete_others_document(
     response = client.get(f"/documents/{sam_document_id}", headers=auth_headers)
     assert response.status_code == 200
     assert len(stored_files(test_settings)) == 1
+    assert vector_store.count(sam_document_id) == 2

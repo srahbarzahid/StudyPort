@@ -1,6 +1,8 @@
+import uuid
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 
+import chromadb
 import pytest
 from fastapi.testclient import TestClient
 from fpdf import FPDF
@@ -12,8 +14,10 @@ from sqlalchemy.orm import Session, sessionmaker
 from app import models  # noqa: F401  (registers the tables on Base)
 from app.config import Settings, get_settings
 from app.database import Base, get_db
-from app.deps import get_llm
+from app.deps import get_llm, get_vector_store
 from app.main import app
+from app.services.embeddings import Embedder
+from app.services.vector_store import VectorStore, open_collection
 
 settings = get_settings()
 
@@ -196,3 +200,22 @@ def fake_llm() -> Iterator[FakeLLM]:
     app.dependency_overrides[get_llm] = lambda: fake
     yield fake
     app.dependency_overrides.pop(get_llm, None)
+
+
+def fake_embed(texts: list[str]) -> list[list[float]]:
+    """A tiny fake embedding model: instant, and the same text always
+    gives the same numbers. (The real model is tested in test_embeddings.)"""
+    return [[float(len(text)), float(sum(map(ord, text)) % 101), 1.0] for text in texts]
+
+
+@pytest.fixture(autouse=True)
+def vector_store() -> Iterator[VectorStore]:
+    """Every test gets its own empty ChromaDB collection, kept in memory
+    (never the real data/chroma folder), with the fake embedding model."""
+    client = chromadb.EphemeralClient()
+    name = f"test-{uuid.uuid4().hex}"
+    store = VectorStore(open_collection(client, name), Embedder(fake_embed))
+    app.dependency_overrides[get_vector_store] = lambda: store
+    yield store
+    app.dependency_overrides.pop(get_vector_store, None)
+    client.delete_collection(name)
